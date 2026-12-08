@@ -1,0 +1,71 @@
+version: '3'
+dir: /workspace/projects
+vars:
+  PROJECT: '{{.PROJECT | default ""}}'
+  SERVICE: '{{.SERVICE | default "all"}}'
+  RAM: '{{.RAM | default "16"}}'
+  MODEL: '{{.MODEL | default ""}}'
+env:
+  WB_PROJECT: '{{.PROJECT}}'
+  WB_SERVICE: '{{.SERVICE}}'
+  WB_NAME: '{{.NAME | default ""}}'
+  WB_RAM: '{{.RAM}}'
+  WB_MODEL: '{{.MODEL}}'
+tasks:
+  default:
+    cmds: [task --list]
+  nvim:
+    desc: Open Neovim (PROJECT=optional)
+    cmds: [workbench nvim "$WB_PROJECT"]
+  shell:
+    desc: Open a project shell (PROJECT=optional)
+    cmds: [workbench shell "$WB_PROJECT"]
+  project:new:
+    desc: Create a Python project (NAME=my-api)
+    requires: {vars: [NAME]}
+    cmds: [workbench new "$WB_NAME"]
+  project:check:
+    desc: Run project lint, format, type and test checks (PROJECT=my-api)
+    requires: {vars: [PROJECT]}
+    cmds: [workbench check "$WB_PROJECT"]
+  status:
+    desc: Show service states
+    cmds: [workbench service status]
+  service:start:
+    desc: Start SERVICE=terminal|code|caddy|all
+    cmds: [workbench service start "$WB_SERVICE"]
+  service:stop:
+    desc: Stop SERVICE=terminal|code|caddy|all
+    cmds: [workbench service stop "$WB_SERVICE"]
+  service:restart:
+    desc: Restart SERVICE=terminal|code|caddy|all
+    cmds: [workbench service restart "$WB_SERVICE"]
+  model:presets:
+    desc: Show optional external model presets (RAM=8|16|32|64)
+    cmds: [workbench model presets]
+  model:pull:
+    desc: Pull and select on the configured external model server
+    cmds: [workbench model pull --ram "$WB_RAM" --model "$WB_MODEL"]
+  model:select:
+    desc: Select an installed external model (RAM=8|16|32|64, optional MODEL=tag)
+    cmds: [workbench model select --ram "$WB_RAM" --model "$WB_MODEL"]
+  model:list:
+    desc: List models on the configured external server
+    cmds: [workbench model list]
+  model:chat:
+    desc: Send PROMPT to the selected external model
+    env:
+      WB_PROMPT: '{{.PROMPT | default "Write a Python hello world function."}}'
+    cmds: [workbench model chat --prompt "$WB_PROMPT"]
+  model:test:
+    desc: Test inference on the configured external server
+    cmds: [workbench model test]
+  test:
+    desc: Run container acceptance checks
+    cmds: [/opt/workbench/scripts/test.sh]
+  versions:
+    desc: Show installed Python, Node and Neovim versions
+    cmds:
+      - python --version
+      - node --version
+      - nvim --version

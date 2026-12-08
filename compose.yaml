@@ -1,0 +1,72 @@
+name: python-workbench
+services:
+  dev:
+    image: python-workbench:local
+    build:
+      context: .
+      target: dev
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3-slim-trixie}
+        CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2}
+        NVIM_VERSION: ${NVIM_VERSION:-latest}
+        CODE_SERVER_VERSION: ${CODE_SERVER_VERSION:-latest}
+        DEV_UID: ${DEV_UID:-1000}
+        DEV_GID: ${DEV_GID:-1000}
+    init: true
+    ports:
+      - "127.0.0.1:${TERMINAL_PORT:-8080}:8080"
+      - "127.0.0.1:${CODE_PORT:-8081}:8081"
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
+    volumes:
+      - ./projects:/workspace/projects
+      - dev-state:/home/dev/state
+      - /var/run/docker.sock:/var/run/docker.sock
+    working_dir: /workspace/projects
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD, python, /opt/workbench/scripts/healthcheck.py]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+  # Immutable toolbox runtime: same tools, no host source bind mount for code.
+  prod:
+    profiles: [prod]
+    image: python-workbench:runtime
+    build:
+      context: .
+      target: prod
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3-slim-trixie}
+        CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2}
+        NVIM_VERSION: ${NVIM_VERSION:-latest}
+        CODE_SERVER_VERSION: ${CODE_SERVER_VERSION:-latest}
+        DEV_UID: ${DEV_UID:-1000}
+        DEV_GID: ${DEV_GID:-1000}
+    init: true
+    ports:
+      - "127.0.0.1:${TERMINAL_PORT:-8080}:8080"
+      - "127.0.0.1:${CODE_PORT:-8081}:8081"
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
+    volumes:
+      - ./projects:/workspace/projects
+      - prod-state:/home/dev/state
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, python, /opt/workbench/scripts/healthcheck.py]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+volumes:
+  dev-state:
+  prod-state:

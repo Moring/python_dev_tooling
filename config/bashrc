@@ -1,0 +1,14 @@
+export EDITOR=nvim VISUAL=nvim
+export PATH="$HOME/.local/bin:$PATH"
+export HISTFILE="$HOME/state/bash_history"
+export HISTCONTROL=ignoreboth
+shopt -s histappend checkwinsize
+PS1='\[\e[38;5;111m\]\u@workbench\[\e[0m\]:\[\e[38;5;150m\]\w\[\e[0m\]\$ '
+alias ll='ls -lah --color=auto'
+alias vi=nvim
+alias vim=nvim
+alias python=python3
+alias projects='cd /workspace/projects'
+if [ -f /usr/share/bash-completion/bash_completion ]; then
+  source /usr/share/bash-completion/bash_completion
+fi

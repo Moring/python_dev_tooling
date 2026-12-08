@@ -1,0 +1,21 @@
+{
+	admin off
+	auto_https off
+}
+# Caddy listens on the container interface; Compose publishes only host loopback.
+:8080 {
+	bind 0.0.0.0
+	@local host 127.0.0.1 localhost
+	handle @local {
+		reverse_proxy 127.0.0.1:7681
+	}
+	respond "Use localhost or 127.0.0.1" 403
+}
+:8081 {
+	bind 0.0.0.0
+	@local host 127.0.0.1 localhost
+	handle @local {
+		reverse_proxy 127.0.0.1:3000
+	}
+	respond "Use localhost or 127.0.0.1" 403
+}

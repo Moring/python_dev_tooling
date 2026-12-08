@@ -1,0 +1,23 @@
+# Tooling is isolated from every project's .venv. Resolved versions are recorded in the image.
+debugpy
+ipython
+ipdb
+pudb
+pytest
+pytest-cov
+pytest-asyncio
+pytest-xdist
+coverage[toml]
+ruff
+mypy
+pre-commit
+tox
+nox
+build
+twine
+pip-audit
+httpie
+rich
+pynvim
+websocket-client
+harlequin
