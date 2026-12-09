@@ -1,72 +1,62 @@
 name: python-workbench
+x-build: &build
+  context: .
+  platforms: ["${WORKBENCH_PLATFORM:?Use ./dev or task commands to select the native platform}"]
+  args:
+    PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3-slim-trixie}
+    CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2}
+    NVIM_VERSION: ${NVIM_VERSION:-latest}
+    CODE_SERVER_VERSION: ${CODE_SERVER_VERSION:-latest}
+    K9S_VERSION: ${K9S_VERSION:-latest}
+    ENABLE_AI: ${AI_ENABLED:-false}
+    DEV_UID: ${DEV_UID:-1000}
+    DEV_GID: ${DEV_GID:-1000}
+x-environment: &environment
+  AI_PROVIDER: ${AI_PROVIDER:-ollama}
+  OLLAMA_URL: ${OLLAMA_URL:-}
+  OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
+  AI_BASE_URL: ${AI_BASE_URL:-}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_API_KEY_FILE: ${AI_API_KEY_FILE:-}
+x-runtime: &runtime
+  platform: ${WORKBENCH_PLATFORM:?Use ./dev or task commands}
+  init: true
+  ports:
+    - "127.0.0.1:${TERMINAL_PORT:-8080}:8080"
+    - "127.0.0.1:${CODE_PORT:-8081}:8081"
+  environment: *environment
+  working_dir: /workspace/projects
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  stop_grace_period: 30s
+  healthcheck:
+    test: [CMD, python, /opt/workbench/scripts/healthcheck.py]
+    interval: 15s
+    timeout: 5s
+    retries: 6
+    start_period: 30s
 services:
-  dev:
-    image: python-workbench:local
-    build:
-      context: .
-      target: dev
-      args:
-        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3-slim-trixie}
-        CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2}
-        NVIM_VERSION: ${NVIM_VERSION:-latest}
-        CODE_SERVER_VERSION: ${CODE_SERVER_VERSION:-latest}
-        DEV_UID: ${DEV_UID:-1000}
-        DEV_GID: ${DEV_GID:-1000}
-    init: true
-    ports:
-      - "127.0.0.1:${TERMINAL_PORT:-8080}:8080"
-      - "127.0.0.1:${CODE_PORT:-8081}:8081"
-    environment:
-      OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
-    volumes:
-      - ./projects:/workspace/projects
-      - dev-state:/home/dev/state
-      - /var/run/docker.sock:/var/run/docker.sock
-    working_dir: /workspace/projects
-    restart: unless-stopped
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    stop_grace_period: 30s
-    healthcheck:
-      test: [CMD, python, /opt/workbench/scripts/healthcheck.py]
-      interval: 15s
-      timeout: 5s
-      retries: 6
-      start_period: 30s
-  # Immutable toolbox runtime: same tools, no host source bind mount for code.
   prod:
-    profiles: [prod]
-    image: python-workbench:runtime
+    <<: *runtime
+    image: python-workbench:prod-${WORKBENCH_VARIANT:-core}-${WORKBENCH_ARCH:?Use ./dev or task commands}
+    pull_policy: never
     build:
-      context: .
+      <<: *build
       target: prod
-      args:
-        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3-slim-trixie}
-        CADDY_IMAGE: ${CADDY_IMAGE:-caddy:2}
-        NVIM_VERSION: ${NVIM_VERSION:-latest}
-        CODE_SERVER_VERSION: ${CODE_SERVER_VERSION:-latest}
-        DEV_UID: ${DEV_UID:-1000}
-        DEV_GID: ${DEV_GID:-1000}
-    init: true
-    ports:
-      - "127.0.0.1:${TERMINAL_PORT:-8080}:8080"
-      - "127.0.0.1:${CODE_PORT:-8081}:8081"
-    environment:
-      OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_NUM_THREADS: ${OLLAMA_NUM_THREADS:-4}
+      provenance: false
     volumes:
-      - ./projects:/workspace/projects
-      - prod-state:/home/dev/state
-    security_opt:
-      - no-new-privileges:true
-    cap_drop: [ALL]
-    healthcheck:
-      test: [CMD, python, /opt/workbench/scripts/healthcheck.py]
-      interval: 15s
-      timeout: 5s
-      retries: 6
-volumes:
-  dev-state:
-  prod-state:
+      - type: bind
+        source: ${PROJECTS_DIR:-./projects}
+        target: /workspace/projects
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${STATE_ROOT:-./state}/workbench
+        target: /home/dev/state
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${DOCKER_SOCKET:-/var/run/docker.sock}
+        target: /var/run/docker.sock
+        bind: {create_host_path: false}
+    group_add: ["${DOCKER_GID:-0}"]
+    restart: unless-stopped

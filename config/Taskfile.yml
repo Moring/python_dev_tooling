@@ -69,3 +69,27 @@ tasks:
       - python --version
       - node --version
       - nvim --version
+      - k9s version
+  tools:k9s:
+    desc: Kubernetes TUI using persistent kubeconfig
+    cmds: [k9s]
+  tools:lazy-git:
+    desc: Interactive Git UI
+    cmds: [lazygit]
+  tools:lazy-docker:
+    desc: Local Docker dashboard
+    cmds: [lazydocker]
+  tools:btop:
+    desc: System resource monitor
+    cmds: [btop]
+  tools:yazi:
+    desc: File manager
+    cmds: [yazi]
+  tools:harlequin:
+    desc: SQL IDE
+    cmds: [harlequin]
+  editor:update:
+    desc: Update persistent plugins and the bundled Python/TOML extensions
+    cmds:
+      - nvim --headless '+Lazy! sync' +qa
+      - code-server --user-data-dir /home/dev/state/code-server --extensions-dir /home/dev/state/code-server/extensions --force --install-extension ms-python.python --install-extension ms-python.debugpy --install-extension charliermarsh.ruff --install-extension tamasfe.even-better-toml

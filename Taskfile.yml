@@ -1,228 +1,185 @@
 version: '3'
 dotenv: ['.env']
 vars:
+  PROJECT: '{{.PROJECT | default ""}}'
+  SERVICE: '{{.SERVICE | default "all"}}'
   RAM: '{{.RAM | default "16"}}'
   MODEL: '{{.MODEL | default ""}}'
-  SERVICE: '{{.SERVICE | default "all"}}'
-  PROJECT: '{{.PROJECT | default ""}}'
 env:
+  WB_PROJECT: '{{.PROJECT}}'
+  WB_SERVICE: '{{.SERVICE}}'
   WB_RAM: '{{.RAM}}'
   WB_MODEL: '{{.MODEL}}'
-  WB_SERVICE: '{{.SERVICE}}'
-  WB_PROJECT: '{{.PROJECT}}'
   WB_NAME: '{{.NAME | default ""}}'
+  WB_CONFIG: '{{.CONFIG | default ""}}'
 tasks:
   default:
     cmds: [task --list]
   intro:
-    desc: "📖 Learn about available tools and their role in your workflow"
+    desc: Show the source-build workflow and main tools
     cmds:
-      - |
-        cat << 'EOF'
-        
-        ═══════════════════════════════════════════════════════════════════════
-                        🛠️  PYTHON WORKBENCH - TOOLS GUIDE
-        ═══════════════════════════════════════════════════════════════════════
-        
-        Your development environment includes these core tools:
-        
-        📝 EDITING & CODING
-        ───────────────────────────────────────────────────────────────────────
-          Neovim        Lightweight, keyboard-driven code editor
-                        > task nvim              Open editor
-        
-        🐠 CODE MANAGEMENT  
-        ───────────────────────────────────────────────────────────────────────
-          LazyGit       Intuitive Git workflow - stage, commit, browse history
-                        > task tools:lazy-git    Launch interactive Git UI
-        
-          LazyDocker    Manage, inspect, and monitor Docker containers visually
-                        > task tools:lazy-docker Launch container dashboard
-        
-        📂 FILE NAVIGATION
-        ───────────────────────────────────────────────────────────────────────
-          Yazi          Modern file manager with preview and bulk operations
-                        > task tools:yazi        Browse files faster
-        
-        💾 DATABASE & DATA
-        ───────────────────────────────────────────────────────────────────────
-          Harlequin     SQL IDE - write, preview, and explore database queries
-                        > task tools:harlequin   Launch SQL workbench
-        
-        📊 SYSTEM & PERFORMANCE
-        ───────────────────────────────────────────────────────────────────────
-          btop          Real-time system resource monitor (CPU, memory, disks)
-                        > task tools:btop        Watch system performance
-        
-          Tmux          Persist terminal sessions - detach/reattach anytime
-                        Built into your shell
-        
-        🚀 GETTING STARTED
-        ───────────────────────────────────────────────────────────────────────
-          task up                   Start dev environment
-          task start                Start and open Neovim
-          task tools:versions       See all tool versions
-          task update               Rebuild with latest tools
-        
-        💡 TIP: Use 'task --list' to see all available commands
-        
-        ═══════════════════════════════════════════════════════════════════════
-        EOF
+      - echo 'task doctor -> task build -> task up -> task nvim. Browser terminal opens the task list. Tools include lazygit, lazydocker, Yazi, Harlequin, btop and k9s. AI is a build-time opt-in for the same prod container.'
+  doctor:
+    desc: Validate the native Docker engine and persistent host directories
+    cmds: [./scripts/host.sh doctor]
   build:
-    desc: "🔨 Build development image with all tools, plugins, and extensions"
-    cmds: [docker compose build --pull dev]
+    aliases: [compile]
+    desc: Compile the non-AI image locally for the native Docker engine
+    cmds: [./scripts/host.sh build]
   up:
-    desc: "🚀 Start dev environment and wait for services to be healthy"
-    cmds: [docker compose up -d --wait dev]
+    desc: Compile local source and start the selected image (AI disabled by default)
+    cmds: [./scripts/host.sh up]
+  core:up:
+    desc: Compile and start the non-AI image explicitly
+    cmds: [./scripts/host.sh core:up]
+  ai:build:
+    desc: Opt in and compile the native AI client image (no model server)
+    cmds: [./scripts/host.sh ai:build]
+  ai:up:
+    desc: Opt in, compile and start AI clients for external Ollama or remote APIs
+    cmds: [./scripts/host.sh ai:up]
   start:
-    desc: "⌨️  Start dev environment and open Neovim (PROJECT=optional for specific file/dir)"
+    desc: Compile, start and enter Neovim (PROJECT=optional)
     cmds:
       - task: up
-      - docker compose exec dev workbench nvim "$WB_PROJECT"
+      - ./scripts/host.sh compose exec prod workbench nvim "$WB_PROJECT"
   down:
-    desc: "🛑 Stop all containers and clean up (projects and state preserved)"
-    cmds: [docker compose --profile prod down]
+    desc: Remove stack containers while retaining host projects and state
+    cmds: [./scripts/host.sh down]
   stop:
-    desc: "⏸️  Pause dev container while preserving state"
-    cmds: [docker compose stop dev]
+    desc: Stop the prod container
+    cmds: [./scripts/host.sh compose stop prod]
   restart:
-    desc: "🔄 Restart dev container (reload config and fixes)"
-    cmds: [docker compose restart dev]
+    desc: Restart the prod container without rebuilding
+    cmds: [./scripts/host.sh compose restart prod]
   status:
-    desc: "📡 Check container health, service states, and connectivity"
+    desc: Show containers and service states
     cmds:
-      - docker compose ps
-      - docker compose exec dev workbench service status
+      - ./scripts/host.sh compose ps -a
+      - ./scripts/host.sh compose exec prod workbench service status
   logs:
-    desc: "📋 Stream recent container logs (Ctrl+C to exit)"
-    cmds: [docker compose logs -f --tail=100 dev]
+    desc: Follow prod service logs
+    cmds: [./scripts/host.sh compose logs -f --tail=100 prod]
   nvim:
-    desc: "✏️  Open Neovim editor (PROJECT=optional for specific file/dir)"
-    cmds: [docker compose exec dev workbench nvim "$WB_PROJECT"]
+    desc: Open Neovim (PROJECT=optional)
+    cmds: [./scripts/host.sh compose exec prod workbench nvim "$WB_PROJECT"]
   shell:
-    desc: "💻 Open interactive shell with workbench tools ready (PROJECT=optional)"
-    cmds: [docker compose exec dev workbench shell "$WB_PROJECT"]
+    desc: Open an interactive shell (PROJECT=optional)
+    cmds: [./scripts/host.sh compose exec prod workbench shell "$WB_PROJECT"]
   service:start:
-    desc: "▶️  Start specific service (SERVICE=terminal|code|caddy|all)"
-    cmds: [docker compose exec dev workbench service start "$WB_SERVICE"]
+    desc: Start SERVICE=terminal|code|caddy|all
+    cmds: [./scripts/host.sh compose exec prod workbench service start "$WB_SERVICE"]
   service:stop:
-    desc: "⏹️  Stop specific service (SERVICE=terminal|code|caddy|all)"
-    cmds: [docker compose exec dev workbench service stop "$WB_SERVICE"]
+    desc: Stop SERVICE=terminal|code|caddy|all
+    cmds: [./scripts/host.sh compose exec prod workbench service stop "$WB_SERVICE"]
   service:restart:
-    desc: "🔄 Restart specific service (SERVICE=terminal|code|caddy|all)"
-    cmds: [docker compose exec dev workbench service restart "$WB_SERVICE"]
+    desc: Restart SERVICE=terminal|code|caddy|all
+    cmds: [./scripts/host.sh compose exec prod workbench service restart "$WB_SERVICE"]
   update:
-    desc: "⬆️  Full rebuild - pull latest base images, rebuild tools, run tests"
+    desc: Recompile native source and current tools; keep saved configs and projects
     cmds:
-      - docker compose build --pull --no-cache dev
-      - docker compose up -d --force-recreate --wait dev
+      - ./scripts/host.sh update
       - task: update:tools
+      - task: editor:update
       - task: test
   update:tools:
-    desc: "🔧 Verify all individual tools are installed and working"
+    desc: Check all installed tool versions
     cmds:
-      - docker compose exec dev lazydocker --version
-      - docker compose exec dev lazygit --version
-      - docker compose exec dev btop --version
-      - docker compose exec dev harlequin --version
-      - docker compose exec dev yazi --version
-      - echo "✅ All tools verified and ready"
+      - ./scripts/host.sh compose exec prod k9s version
+      - ./scripts/host.sh compose exec prod lazydocker --version
+      - ./scripts/host.sh compose exec prod lazygit --version
+      - ./scripts/host.sh compose exec prod btop --version
+      - ./scripts/host.sh compose exec prod harlequin --version
+      - ./scripts/host.sh compose exec prod yazi --version
+  state:migrate:
+    desc: Copy legacy saved settings to an empty host state directory; keep originals
+    cmds: [./scripts/host.sh state:migrate]
+  state:backup:
+    desc: Archive persistent workbench settings and state to ignored backups/
+    cmds: [./scripts/host.sh state:backup]
   state:reset:
-    desc: "🔄 ⚠️  RESET all tool configurations (WARNING: deletes Neovim, Code Server, Tmux config, cannot undo!)"
-    cmds:
-      - |
-        echo "⚠️  WARNING: This will permanently delete:"
-        echo "   • Neovim config and plugins"
-        echo "   • Code Server extensions and settings"
-        echo "   • Tmux sessions and config"
-        echo "   • LazyGit, LazyDocker, Yazi, Harlequin settings"
-        echo ""
-        read -p "Type 'reset all tools' to confirm (or Ctrl+C to cancel): " -r CONFIRM
-        if [[ "$CONFIRM" == "reset all tools" ]]; then
-          docker compose exec dev bash -c 'rm -rf $HOME/state/config $HOME/state/tmux && echo "✅ All tool configs cleared - will reinitialize on next start"'
-          task: restart
-        else
-          echo "❌ Reset cancelled"
-          exit 1
-        fi
+    desc: Move editable configs to a backup and reseed them (CONFIRM=reset)
+    env:
+      WB_CONFIRM: '{{.CONFIRM | default ""}}'
+    cmds: [./scripts/host.sh state:reset]
   project:new:
-    desc: "📦 Create new Python src-layout project with locked dependencies (NAME=project-name)"
+    desc: Create and sync a Python project (NAME=my-api)
     requires: {vars: [NAME]}
-    cmds: [docker compose exec dev workbench new "$WB_NAME"]
+    cmds: [./scripts/host.sh compose exec prod workbench new "$WB_NAME"]
   project:check:
-    desc: "✅ Lint, format, type-check, and test a project (PROJECT=project-name)"
+    desc: Run locked project lint, format, type and test checks (PROJECT=my-api)
     requires: {vars: [PROJECT]}
-    cmds: [docker compose exec dev workbench check "$WB_PROJECT"]
+    cmds: [./scripts/host.sh compose exec prod workbench check "$WB_PROJECT"]
   model:presets:
-    desc: "📋 Show CPU inference model presets optimized for different RAM (8|16|32|64GB)"
-    cmds: [docker compose exec dev workbench model presets]
+    desc: Show optional external Ollama model presets (RAM=8|16|32|64)
+    cmds: [./scripts/host.sh compose exec prod workbench model presets]
   model:pull:
-    desc: "⬇️  Download and select a model from external endpoint (RAM=8|16|32|64, optional MODEL=tag)"
-    cmds:
-      - docker compose exec dev workbench model pull --ram "$WB_RAM" --model "$WB_MODEL"
+    desc: Pull a model on external Ollama after AI opt-in (RAM=8|16|32|64, optional MODEL=tag)
+    cmds: [./scripts/host.sh compose exec prod workbench model pull --ram "$WB_RAM" --model "$WB_MODEL"]
   model:select:
-    desc: "🎯 Switch to a different locally-downloaded model (RAM=8|16|32|64, optional MODEL=tag)"
-    cmds: [docker compose exec dev workbench model select --ram "$WB_RAM" --model "$WB_MODEL"]
+    desc: Select a model on the opted-in provider
+    cmds: [./scripts/host.sh compose exec prod workbench model select --ram "$WB_RAM" --model "$WB_MODEL"]
   model:list:
-    desc: "📚 Show all available models on your Ollama endpoint"
-    cmds: [docker compose exec dev workbench model list]
+    desc: List models from the opted-in provider
+    cmds: [./scripts/host.sh compose exec prod workbench model list]
   model:chat:
-    desc: "💬 Chat with selected model (PROMPT='your question', defaults to Python hello world)"
+    desc: Send PROMPT using the opted-in provider
     env:
       WB_PROMPT: '{{.PROMPT | default "Write a Python hello world function."}}'
-    cmds: [docker compose exec dev workbench model chat --prompt "$WB_PROMPT"]
+    cmds: [./scripts/host.sh compose exec prod workbench model chat --prompt "$WB_PROMPT"]
   model:test:
-    desc: "🧪 Run inference test using selected model (requires model download first)"
-    cmds: [docker compose exec dev workbench model test]
+    desc: Test the opted-in external provider
+    cmds: [./scripts/host.sh compose exec prod workbench model test]
+  kube:import:
+    desc: Copy a portable kubeconfig to persistent workbench state (CONFIG=/path/to/config)
+    requires: {vars: [CONFIG]}
+    cmds: [./scripts/host.sh kube:import]
   test:
-    desc: "🔬 Run all integration tests (composition, services, editors, protocols)"
-    cmds:
-      - docker compose config --quiet
-      - docker compose --profile prod config --format json | docker compose exec -T dev python /opt/workbench/scripts/check-compose.py
-      - docker compose exec -T dev /opt/workbench/scripts/test.sh
-      - docker compose port --index 1 dev 8080
-      - docker compose port --index 1 dev 8081
+    desc: Run native configuration, editor, debugger, project and browser checks
+    cmds: [./scripts/host.sh test]
+  test:persistence:
+    desc: Recreate prod and verify project files and saved configurations survive
+    cmds: [./scripts/host.sh test:persistence]
   prod:build:
-    desc: "🏢 Build immutable production image (no host mounts, self-contained)"
-    cmds: [docker compose build --pull prod]
+    desc: Compile the native toolbox runtime from local source
+    cmds: [./scripts/host.sh prod:build]
   prod:up:
-    desc: "🚀 Launch production runtime (stop dev first - they share ports)"
-    cmds: [docker compose --profile prod up -d --build --wait --no-deps prod]
+    desc: Compile and start the same prod toolbox runtime
+    cmds: [./scripts/host.sh prod:up]
   prod:nvim:
-    desc: "✏️  Edit in production image (self-contained, no host dependencies)"
-    cmds: [docker compose exec prod workbench nvim "$WB_PROJECT"]
+    desc: Open Neovim in the prod toolbox
+    cmds: [./scripts/host.sh compose exec prod workbench nvim "$WB_PROJECT"]
   versions:
-    desc: "📌 Show exact versions of Python, Node, and all binary tools in image"
+    desc: Show resolved release tags, checksums and Python/Node package versions
     cmds:
-      - docker compose exec dev cat /opt/workbench/releases.jsonl /opt/workbench/python-tools.lock /opt/workbench/node-tools.lock
-      - docker compose exec dev python --version
-      - docker compose exec dev nvim --version
+      - ./scripts/host.sh compose exec prod cat /opt/workbench/releases.jsonl /opt/workbench/python-tools.lock /opt/workbench/node-tools.lock
+      - ./scripts/host.sh compose exec prod python --version
+      - ./scripts/host.sh compose exec prod node --version
+      - ./scripts/host.sh compose exec prod nvim --version
   tools:versions:
-    desc: "🔍 Quick check - show all installed tool versions at a glance"
-    cmds:
-      - echo "=== Development Tools Versions ==="
-      - docker compose exec dev lazydocker --version
-      - docker compose exec dev lazygit --version
-      - docker compose exec dev nvim --version
-      - docker compose exec dev btop --version
-      - docker compose exec dev harlequin --version
-      - docker compose exec dev yazi --version
-      - docker compose exec dev tmux -V
-      - echo "=== System Info ==="
-      - docker compose exec dev python --version
-      - docker compose exec dev node --version
+    cmds: [{task: update:tools}]
+    desc: Show installed tools
+  tools:k9s:
+    desc: Launch k9s using persistent kubeconfig
+    cmds: [./scripts/host.sh compose exec prod k9s]
+  editor:update:
+    desc: Update persistent plugins and bundled Python/TOML extensions
+    cmds: [./scripts/host.sh compose exec prod task editor:update]
   tools:lazy-docker:
-    desc: "🐳 Launch lazydocker - visually manage Docker containers"
-    cmds: [docker compose exec -it dev lazydocker]
+    desc: Launch LazyDocker against the local Docker socket
+    cmds: [./scripts/host.sh compose exec prod lazydocker]
   tools:lazy-git:
-    desc: "🌳 Launch lazygit - intuitive Git staging and history browser"
-    cmds: [docker compose exec -it dev lazygit]
+    desc: Launch LazyGit
+    cmds: [./scripts/host.sh compose exec prod lazygit]
   tools:btop:
-    desc: "📊 Launch btop - real-time CPU, memory, disk and process monitor"
-    cmds: [docker compose exec -it dev btop]
+    desc: Launch the resource monitor
+    cmds: [./scripts/host.sh compose exec prod btop]
   tools:yazi:
-    desc: "📂 Launch yazi - modern file manager with previews"
-    cmds: [docker compose exec -it dev yazi]
+    desc: Launch the file manager
+    cmds: [./scripts/host.sh compose exec prod yazi]
   tools:harlequin:
-    desc: "🔮 Launch Harlequin - SQL IDE for exploring and querying databases"
-    cmds: [docker compose exec -it dev harlequin]
+    desc: Launch the SQL IDE
+    cmds: [./scripts/host.sh compose exec prod harlequin]
+  source:package:
+    desc: Package source only, excluding state, secrets, context and built images
+    cmds: [./scripts/package-source.sh]

@@ -8,6 +8,8 @@ ARG DEV_UID=1000
 ARG DEV_GID=1000
 ARG NVIM_VERSION=latest
 ARG CODE_SERVER_VERSION=latest
+ARG K9S_VERSION=latest
+ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 LC_ALL=C.UTF-8 TERM=xterm-256color \
     HOME=/home/dev \
@@ -16,12 +18,13 @@ ENV DEBIAN_FRONTEND=noninteractive \
     XDG_DATA_HOME=/home/dev/state/data \
     XDG_STATE_HOME=/home/dev/state/state \
     XDG_CACHE_HOME=/home/dev/state/cache \
-    TMUX_HOME=/home/dev/state/tmux \
+    KUBECONFIG=/home/dev/state/kube/config \
     UV_CACHE_DIR=/home/dev/state/cache/uv \
     UV_PYTHON_INSTALL_DIR=/home/dev/state/python \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-    OLLAMA_URL= OLLAMA_NUM_THREADS=4
-RUN apt-get update && apt-get install -y --no-install-recommends \
+    AI_PROVIDER=ollama OLLAMA_URL= OLLAMA_NUM_THREADS=4
+RUN case "$(uname -m):$TARGETARCH" in x86_64:amd64|aarch64:arm64) ;; *) echo 'Base image does not match the native target architecture' >&2; exit 2 ;; esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     bash bash-completion ca-certificates curl wget git openssh-client \
     build-essential cmake ninja-build pkg-config gdb strace lsof procps \
     iproute2 iputils-ping dnsutils netcat-openbsd socat sqlite3 libsqlite3-dev \
@@ -30,7 +33,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nodejs npm supervisor shellcheck lua5.1 btop \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd \
-    && groupadd -g "$DEV_GID" dev \
+    && (getent group "$DEV_GID" >/dev/null || groupadd -g "$DEV_GID" dev) \
     && useradd -m -u "$DEV_UID" -g "$DEV_GID" -s /bin/bash dev
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
 COPY --from=uv /uv /uvx /usr/local/bin/
@@ -39,15 +42,12 @@ RUN python /tmp/install-tools.py neovim/neovim "$NVIM_VERSION" \
     && python /tmp/install-tools.py coder/code-server "$CODE_SERVER_VERSION" \
     && python /tmp/install-tools.py go-task/task latest \
     && python /tmp/install-tools.py tree-sitter/tree-sitter latest \
-    && python /tmp/install-tools.py tsl0922/ttyd latest
-RUN ARCH=$(dpkg --print-architecture | sed 's/amd64/x86_64/g' | sed 's/arm64/aarch64/g') && \
-    LAZYDOCKER_URL="https://api.github.com/repos/jesseduffield/lazydocker/releases/latest" && \
-    LAZYDOCKER_VERSION=$(curl -s "$LAZYDOCKER_URL" | grep -o '"tag_name": "[^"]*' | head -1 | cut -d'"' -f4) && \
-    curl -sL "https://github.com/jesseduffield/lazydocker/releases/download/$LAZYDOCKER_VERSION/lazydocker_${LAZYDOCKER_VERSION#v}_Linux_${ARCH}.tar.gz" | tar xz -C /usr/local/bin lazydocker && \
-    LAZYGIT_URL="https://api.github.com/repos/jesseduffield/lazygit/releases/latest" && \
-    LAZYGIT_VERSION=$(curl -s "$LAZYGIT_URL" | grep -o '"tag_name": "[^"]*' | head -1 | cut -d'"' -f4) && \
-    curl -sL "https://github.com/jesseduffield/lazygit/releases/download/$LAZYGIT_VERSION/lazygit_${LAZYGIT_VERSION#v}_Linux_${ARCH}.tar.gz" | tar xz -C /usr/local/bin lazygit && \
-    chmod +x /usr/local/bin/lazydocker /usr/local/bin/lazygit
+    && python /tmp/install-tools.py tsl0922/ttyd latest \
+    && python /tmp/install-tools.py derailed/k9s "$K9S_VERSION" \
+    && python /tmp/install-tools.py jesseduffield/lazydocker latest \
+    && python /tmp/install-tools.py jesseduffield/lazygit latest \
+    && python /tmp/install-tools.py sxyazi/yazi latest \
+    && ln -s /opt/code-server/lib/node /usr/local/bin/node
 COPY requirements-tools.txt /opt/workbench/requirements-tools.txt
 RUN uv venv /opt/tools \
     && uv pip install --no-cache --python /opt/tools/bin/python -r /opt/workbench/requirements-tools.txt \
@@ -57,34 +57,38 @@ RUN uv venv /opt/tools \
     && npm list -g --depth=0 > /opt/workbench/node-tools.lock \
     && npm cache clean --force
 COPY config /opt/workbench/config
-COPY nvim /opt/workbench/nvim
+COPY nvim /opt/workbench/defaults/nvim
 COPY templates /opt/workbench/templates
 COPY scripts /opt/workbench/scripts
 COPY tests /opt/workbench/tests
-RUN mkdir -p /opt/nvim/lazy /opt/nvim/parsers /workspace/projects /home/dev/state \
-    && cp /opt/workbench/config/bashrc /home/dev/.bashrc \
-    && cp /opt/workbench/config/tmux.conf /opt/workbench/config/tmux.conf.template \
+ARG ENABLE_AI=false
+RUN case "$ENABLE_AI" in true|false) ;; *) exit 2 ;; esac \
+    && mkdir -p /opt/nvim/lazy /opt/nvim/parsers /workspace/projects /home/dev/state \
+    && printf '%s\n' "$ENABLE_AI" > /opt/workbench/ai-enabled \
+    && printf '%s\n' 'source "$HOME/state/config/bash/bashrc"' > /home/dev/.bashrc \
+    && printf '%s\n' 'source-file /home/dev/state/tmux/tmux.conf' > /home/dev/.tmux.conf \
     && cp /opt/workbench/config/Taskfile.yml /workspace/Taskfile.yml \
-    && cp -r /opt/workbench/nvim /opt/workbench/nvim.template \
     && chmod +x /opt/workbench/scripts/*.sh \
     && ln -s /opt/workbench/scripts/workbench.sh /usr/local/bin/workbench \
-    && ln -s /opt/code-server/lib/node /usr/local/bin/node \
-    && chown -R dev:dev /opt/nvim /home/dev /workspace /opt/workbench
+    && git clone --filter=blob:none --branch stable https://github.com/folke/lazy.nvim.git /opt/nvim/lazy/lazy.nvim \
+    && chown -R "$DEV_UID:$DEV_GID" /opt/nvim /home/dev /workspace /opt/workbench
 USER dev
 WORKDIR /workspace/projects
-RUN nvim --headless '+Lazy! sync' +qa \
-    && nvim --headless '+luafile /opt/workbench/scripts/install-parsers.lua' \
+RUN /opt/workbench/scripts/entrypoint.sh true \
+    && WORKBENCH_BUILD=true nvim --headless -u /opt/workbench/scripts/bootstrap.lua '+Lazy! sync' '+qa!' \
+    && WORKBENCH_BUILD=true nvim --headless '+luafile /opt/workbench/scripts/install-parsers.lua' \
     && code-server --user-data-dir /home/dev/state/code-server \
-       --extensions-dir /home/dev/state/code-server/extensions \
+       --extensions-dir /opt/workbench/extensions \
        --install-extension ms-python.python \
        --install-extension ms-python.debugpy \
        --install-extension charliermarsh.ruff \
        --install-extension tamasfe.even-better-toml \
     && python -m unittest discover -s /opt/workbench/tests -p 'test_*.py' \
-    && nvim --headless '+luafile /opt/workbench/tests/neovim.lua' \
+    && WORKBENCH_BUILD=true nvim --headless '+luafile /opt/workbench/tests/neovim.lua' \
     && python -m unittest discover -s /opt/workbench/tests -p 'integration_projects.py' \
-    && python -m unittest discover -s /opt/workbench/tests -p 'integration_debugger.py'
+    && python -m unittest discover -s /opt/workbench/tests -p 'integration_debugger.py' \
+    && k9s version && yazi --version && lazygit --version && lazydocker --version \
+    && cp /home/dev/state/config/nvim/lazy-lock.json /opt/workbench/defaults/nvim/lazy-lock.json
 ENTRYPOINT ["/opt/workbench/scripts/entrypoint.sh"]
 CMD ["serve"]
-FROM base AS dev
 FROM base AS prod

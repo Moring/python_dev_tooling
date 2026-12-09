@@ -10,3 +10,6 @@ projects
 backups
 __pycache__
 .venv
+state
+dist
+.task

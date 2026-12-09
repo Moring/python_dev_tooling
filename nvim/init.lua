@@ -19,13 +19,15 @@ vim.opt.timeoutlen = 400
 vim.opt.scrolloff = 8
 vim.opt.completeopt = { 'menu', 'menuone', 'noselect' }
 vim.opt.clipboard = 'unnamedplus'
-vim.opt.rtp:prepend('/opt/nvim/lazy/lazy.nvim')
+local plugin_root = vim.env.WORKBENCH_BUILD == 'true' and '/opt/nvim/lazy'
+  or vim.fn.stdpath('data') .. '/lazy'
+vim.opt.rtp:prepend(plugin_root .. '/lazy.nvim')
 vim.opt.rtp:prepend('/opt/nvim/parsers')
 vim.diagnostic.config({ virtual_text = true, severity_sort = true, float = { border = 'rounded' } })
 
 require('lazy').setup({ { import = 'plugins' } }, {
-  root = '/opt/nvim/lazy',
-  lockfile = '/opt/nvim/lazy-lock.json',
+  root = plugin_root,
+  lockfile = vim.fn.stdpath('config') .. '/lazy-lock.json',
   defaults = { lazy = false },
   checker = { enabled = false },
   change_detection = { notify = false },

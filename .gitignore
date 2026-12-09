@@ -4,3 +4,5 @@ projects/*
 backups/
 __pycache__/
 .task/
+state/
+dist/
