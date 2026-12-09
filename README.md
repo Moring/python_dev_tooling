@@ -24,6 +24,7 @@ Let us know if we missed any tools, but only one container please, this is to si
 your stack.
 
 Release and maintenance notes are recorded in [CHANGELOG.md](CHANGELOG.md).
+The source is licensed under the [MIT License](LICENSE.md).
 
 ## Install from source
 
